@@ -1,0 +1,4 @@
+churn_pipeline.joblib
+__pycache__/
+*.pyc
+.pytest_cache/
