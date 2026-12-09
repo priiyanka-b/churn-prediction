@@ -1,46 +1,65 @@
-import pandas as pd
+"""Train the churn model, report held-out metrics and save one pipeline file.
+
+Usage: python train_model.py
+"""
 import joblib
-from sklearn.model_selection import train_test_split
-from sklearn.preprocessing import StandardScaler
+import pandas as pd
+from sklearn.compose import ColumnTransformer
 from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import average_precision_score, classification_report, roc_auc_score
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
-# Load data
-df = pd.read_csv("tele_data.csv")
+DATA_PATH = "tele_data.csv"
+MODEL_PATH = "churn_pipeline.joblib"
+NUMERIC = ["SeniorCitizen", "tenure", "MonthlyCharges", "TotalCharges"]
 
-# ---------------- DATA CLEANING ----------------
-df.drop(columns=["customerID"], inplace=True)
 
-df["TotalCharges"] = pd.to_numeric(df["TotalCharges"], errors="coerce")
-df["TotalCharges"].fillna(df["TotalCharges"].median(), inplace=True)
+def load_data(path=DATA_PATH):
+    df = pd.read_csv(path).drop(columns=["customerID"])
+    df["TotalCharges"] = pd.to_numeric(df["TotalCharges"], errors="coerce")
+    # Blank TotalCharges are brand-new customers (tenure 0); they have been billed nothing yet.
+    df["TotalCharges"] = df["TotalCharges"].fillna(0.0)
+    y = df.pop("Churn").map({"Yes": 1, "No": 0})
+    return df, y
 
-df["Churn"] = df["Churn"].map({"Yes": 1, "No": 0})
 
-# ---------------- ENCODING ----------------
-cat_cols = df.select_dtypes(include="object").columns
-df_encoded = pd.get_dummies(df, columns=cat_cols, drop_first=True)
+def build_pipeline(X):
+    categorical = [c for c in X.columns if c not in NUMERIC]
+    prep = ColumnTransformer(
+        [
+            ("num", StandardScaler(), NUMERIC),
+            ("cat", OneHotEncoder(handle_unknown="ignore"), categorical),
+        ]
+    )
+    model = LogisticRegression(max_iter=1000, class_weight="balanced")
+    return Pipeline([("prep", prep), ("model", model)])
 
-X = df_encoded.drop("Churn", axis=1)
-y = df_encoded["Churn"]
 
-# Save feature names (VERY IMPORTANT)
-joblib.dump(X.columns.tolist(), "features.pkl")
+def train(path=DATA_PATH, model_path=MODEL_PATH, verbose=True):
+    X, y = load_data(path)
+    X_train, X_test, y_train, y_test = train_test_split(
+        X, y, test_size=0.2, random_state=42, stratify=y
+    )
+    pipe = build_pipeline(X).fit(X_train, y_train)
 
-# ---------------- SPLIT ----------------
-X_train, X_test, y_train, y_test = train_test_split(
-    X, y, test_size=0.2, random_state=42, stratify=y
-)
+    proba = pipe.predict_proba(X_test)[:, 1]
+    metrics = {
+        "roc_auc": roc_auc_score(y_test, proba),
+        "pr_auc": average_precision_score(y_test, proba),
+        "churn_rate": float(y.mean()),
+    }
+    if verbose:
+        print(f"Test ROC-AUC: {metrics['roc_auc']:.3f}")
+        print(f"Test PR-AUC:  {metrics['pr_auc']:.3f} (a model with no skill scores {metrics['churn_rate']:.3f})")
+        print(classification_report(y_test, proba >= 0.5, target_names=["stay", "churn"]))
 
-# ---------------- SCALING ----------------
-scaler = StandardScaler()
-X_train_scaled = scaler.fit_transform(X_train)
+    joblib.dump(pipe, model_path)
+    if verbose:
+        print(f"Saved {model_path}")
+    return pipe, metrics
 
-# ---------------- MODEL ----------------
-model = LogisticRegression(max_iter=1000, class_weight="balanced")
-model.fit(X_train_scaled, y_train)
 
-# ---------------- SAVE ARTIFACTS ----------------
-joblib.dump(model, "churn_model.pkl")
-joblib.dump(scaler, "scaler.pkl")
-
-print("Model training complete")
-print("Model, scaler & features saved")
+if __name__ == "__main__":
+    train()
