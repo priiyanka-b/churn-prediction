@@ -1,84 +1,45 @@
-# 📉 Telecom Customer Churn Prediction
+# Telecom Customer Churn Prediction
 
-A machine learning project that predicts whether a telecom customer is likely to churn, paired with an interactive Flask web app and a Power BI dashboard for business reporting.
+[![tests](https://github.com/priiyanka-b/churn-prediction/actions/workflows/tests.yml/badge.svg)](https://github.com/priiyanka-b/churn-prediction/actions/workflows/tests.yml) [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
----
+A logistic-regression churn model on the IBM Telco dataset (7,043 customers, 26.5% churn), served through a small Flask web app. Fill in a customer's profile and it returns a churn probability and a High or Low risk label. A Power BI file (`churn_analysis.pbix`) is included for reporting.
 
-## 🔍 Problem Statement
+## Results
 
-Customer churn is one of the most costly problems in the telecom industry. Acquiring a new customer costs 5–7x more than retaining an existing one. This project builds a predictive model to identify at-risk customers early so the business can take proactive retention action.
+Held-out test set (20% stratified split, `random_state=42`):
 
----
+| Metric | Value |
+|---|---|
+| ROC-AUC | 0.842 |
+| PR-AUC | 0.633 (a model with no skill scores 0.265, the churn rate) |
+| Churn recall / precision at 0.5 | 0.78 / 0.50 |
 
-## 🗂 Project Structure
+The model uses `class_weight="balanced"`, so it favours catching churners over avoiding false alarms. Accuracy (0.74) is not the number to look at here.
 
-```
-churn-prediction/
-├── tele_data.csv          # Telecom customer dataset
-├── train_model.py         # Data cleaning, feature engineering, model training
-├── app.py                 # Flask web application for live predictions
-├── churn_model.pkl        # Saved Logistic Regression model
-├── scaler.pkl             # Saved StandardScaler
-├── features.pkl           # Saved feature column names
-├── churn_analysis.pbix    # Power BI dashboard
-├── templates/             # HTML templates for Flask app
-└── requirements.txt       # Python dependencies
-```
+## How it works
 
----
+1. `train_model.py` loads `tele_data.csv`, fills the 11 blank `TotalCharges` values (customers with tenure 0) with 0, and splits the data.
+2. One scikit-learn `Pipeline` does the preprocessing and the model: `StandardScaler` on the numeric columns, `OneHotEncoder` on the categorical ones, then `LogisticRegression`. Saving a single pipeline file keeps preprocessing identical at training and prediction time.
+3. `app.py` shows a form for all 18 customer fields. Total charges are estimated as tenure × monthly charges. A probability of 0.6 or more is labelled High risk.
+4. The model file is generated, not committed. The app trains it on first start if it is missing.
 
-## ⚙️ How It Works
-
-1. **Data Cleaning** — Removed customerID, handled missing TotalCharges, encoded target variable
-2. **Feature Engineering** — One-hot encoded all categorical columns using `pd.get_dummies`
-3. **Model Training** — Logistic Regression with `class_weight='balanced'` to handle class imbalance
-4. **Scaling** — StandardScaler applied before model training
-5. **Deployment** — Flask app loads saved model artifacts and serves predictions via a web form
-
----
-
-## 🛠 Tech Stack
-
-- **Python** — pandas, scikit-learn, joblib, Flask
-- **Model** — Logistic Regression (sklearn)
-- **BI** — Power BI (`churn_analysis.pbix`)
-- **Deployment** — Flask
-
----
-
-## 🚀 Run Locally
+## Run locally
 
 ```bash
-# Install dependencies
 pip install -r requirements.txt
-
-# Train the model (generates .pkl files)
-python train_model.py
-
-# Start the Flask app
-python app.py
+python train_model.py     # prints test metrics, saves churn_pipeline.joblib
+python app.py             # http://localhost:5000
 ```
 
-Then open `http://localhost:5000` in your browser.
+Tests: `pip install -r requirements-dev.txt && pytest -q`
 
----
+## Limitations
 
-## 📊 Model Highlights
+- One train/test split and no hyperparameter search. Logistic regression is a deliberate, interpretable baseline; tree-based models would likely do somewhat better.
+- The 0.6 risk threshold is a fixed choice, not tuned to retention costs.
+- Total charges in the form are an estimate, so the prediction assumes a constant monthly bill.
+- `churn_analysis.pbix` is a standalone Power BI report on the dataset. It is not wired to the app.
 
-- Used `class_weight='balanced'` since churners are a minority class — accuracy alone is misleading here
-- Saved scaler and feature list alongside model to ensure consistent preprocessing at inference time
-- Power BI dashboard built on top of prediction outputs for business-level reporting
-
----
-
-## 📌 Key Learnings
-
-- Importance of handling class imbalance in churn datasets
-- Why you must save the scaler separately — not just the model
-- How to bridge ML predictions with business dashboards
-
----
-
-## 🔗 Connect
+## Connect
 
 **LinkedIn:** [Priyanka Bharwani](https://www.linkedin.com/in/priyanka-bharwani-4988322b9)
