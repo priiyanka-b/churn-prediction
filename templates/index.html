@@ -33,22 +33,39 @@
     <div class="container mt-5">
 
         <div class="row justify-content-center">
-            <div class="col-md-6">
+            <div class="col-md-8">
 
                 <div class="card shadow p-4">
                     <h3 class="text-center mb-4">Customer Churn Prediction</h3>
 
                     <form method="POST">
-
-                        <div class="mb-3">
-                            <label class="form-label">Tenure (months)</label>
-                            <input type="number" name="tenure" class="form-control" placeholder="e.g. 12" required>
+                        <div class="row">
+                            <div class="col-6 mb-3">
+                                <label class="form-label">Tenure (months)</label>
+                                <input type="number" min="0" name="tenure" class="form-control" value="{{ form.get('tenure', '') }}" placeholder="e.g. 12" required>
+                            </div>
+                            <div class="col-6 mb-3">
+                                <label class="form-label">Monthly charges</label>
+                                <input type="number" min="0" step="0.01" name="MonthlyCharges" class="form-control" value="{{ form.get('MonthlyCharges', '') }}" placeholder="e.g. 70.50" required>
+                            </div>
                         </div>
-
-                        <div class="mb-3">
-                            <label class="form-label">Monthly Charges</label>
-                            <input type="number" step="0.01" name="MonthlyCharges" class="form-control"
-                                placeholder="e.g. 70.50" required>
+                        <div class="row">
+                            {% for name, (label, options) in fields.items() %}
+                            <div class="col-6 mb-3">
+                                <label class="form-label">{{ label }}</label>
+                                <select name="{{ name }}" class="form-select">
+                                    {% if options is mapping %}
+                                    {% for value, text in options.items() %}
+                                    <option value="{{ value }}" {{ 'selected' if form.get(name) == value }}>{{ text }}</option>
+                                    {% endfor %}
+                                    {% else %}
+                                    {% for value in options %}
+                                    <option {{ 'selected' if form.get(name) == value }}>{{ value }}</option>
+                                    {% endfor %}
+                                    {% endif %}
+                                </select>
+                            </div>
+                            {% endfor %}
                         </div>
 
                         <button type="submit" class="btn btn-primary w-100">
@@ -56,11 +73,15 @@
                         </button>
                     </form>
 
-                    {% if prediction %}
+                    {% if error %}
+                    <p class="text-danger mt-3 text-center">{{ error }}</p>
+                    {% endif %}
+
+                    {% if probability is not none %}
                     <hr>
                     <div class="text-center">
                         <h5>Prediction Result</h5>
-                        <p>{{ prediction }}</p>
+                        <p>Churn probability: {{ "%.1f"|format(probability * 100) }}%</p>
 
                         {% if risk == "High" %}
                         <p class="risk-high">⚠ High Risk of Churn</p>
@@ -73,7 +94,7 @@
                 </div>
 
                 <p class="text-center mt-3 text-muted">
-                    ML-powered churn prediction using customer behavior data
+                    Logistic regression on the IBM Telco churn dataset. Total charges are estimated as tenure × monthly charges.
                 </p>
 
             </div>
